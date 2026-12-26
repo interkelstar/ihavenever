@@ -39,6 +39,33 @@ class RoutingDataSource(initialDataSource: DataSource) : DelegatingDataSource(in
     }
 }
 
+internal fun createHikariDataSource(
+    jdbcUrl: String?,
+    username: String?,
+    password: String?,
+    driverClassName: String?,
+    connectionInitSql: String? = null,
+): HikariDataSource {
+    val config = HikariConfig().apply {
+        this.jdbcUrl = jdbcUrl
+        this.username = username
+        this.password = password
+        this.driverClassName = driverClassName
+        this.isAllowPoolSuspension = true
+        this.connectionTestQuery = "SELECT 1"
+        this.connectionTimeout = 60_000
+        this.validationTimeout = 1_000
+        this.idleTimeout = 300_000
+        this.minimumIdle = 2
+        this.maximumPoolSize = 5
+        this.maxLifetime = 600_000
+        if (!connectionInitSql.isNullOrBlank()) {
+            this.connectionInitSql = connectionInitSql
+        }
+    }
+    return HikariDataSource(config)
+}
+
 @Configuration
 class DataSourceConfig(private val properties: MyDataSourceProperties) {
     private val log = LoggerFactory.getLogger(DataSourceConfig::class.java)
@@ -47,24 +74,13 @@ class DataSourceConfig(private val properties: MyDataSourceProperties) {
     @Primary
     fun dataSource(): DataSource {
         log.info("Configuring dynamic RoutingDataSource with properties URL: ${properties.url}")
-        
-        val config = HikariConfig()
-        config.jdbcUrl = properties.url
-        config.username = properties.username
-        config.password = properties.password
-        config.driverClassName = properties.driverClassName
-
-        // Apply Hikari connection pool options matching application requirements
-        config.isAllowPoolSuspension = true
-        config.connectionTestQuery = "SELECT 1"
-        config.connectionTimeout = 60000
-        config.validationTimeout = 1000
-        config.idleTimeout = 300000
-        config.minimumIdle = 2
-        config.maximumPoolSize = 5
-        config.maxLifetime = 600000
-
-        val hikariDS = HikariDataSource(config)
-        return RoutingDataSource(hikariDS)
+        return RoutingDataSource(
+            createHikariDataSource(
+                jdbcUrl = properties.url,
+                username = properties.username,
+                password = properties.password,
+                driverClassName = properties.driverClassName,
+            )
+        )
     }
 }

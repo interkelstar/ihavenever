@@ -43,8 +43,8 @@ class SpringSecurityConfig {
         val encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
         return UserDetailsService { username ->
             if (username != "admin") throw UsernameNotFoundException("Unknown user: $username")
-            val password = System.getenv("ADMIN_PASSWORD")?.takeIf { it.isNotBlank() }
-                ?: System.getProperty("admin.password")?.takeIf { it.isNotBlank() }
+            val password = System.getProperty("admin.password")?.takeIf { it.isNotBlank() }
+                ?: System.getenv("ADMIN_PASSWORD")?.takeIf { it.isNotBlank() }
                 ?: "admin"
             User.builder()
                 .username("admin")

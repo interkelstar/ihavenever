@@ -1,6 +1,5 @@
 package com.kelstar.ihne.config
 
-import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.crac.Context
 import org.crac.Core
@@ -10,7 +9,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import java.io.File
-import java.util.Properties
 import javax.sql.DataSource
 
 @Component
@@ -28,7 +26,6 @@ class HikariCracResource(private val dataSource: DataSource) : Resource {
         val targetDs = (dataSource as? RoutingDataSource)?.targetDataSource
         if (targetDs is HikariDataSource) {
             try {
-                // Completely close the connections so that sockets are released before checkpoint
                 targetDs.close()
                 logger.info("Hikari connection pool closed successfully before checkpoint")
             } catch (e: Exception) {
@@ -42,52 +39,21 @@ class HikariCracResource(private val dataSource: DataSource) : Resource {
     override fun afterRestore(context: Context<out Resource>?) {
         logger.info("CRaC afterRestore: loading dynamic configuration and reconstructing datasource pool")
 
-        val props = Properties()
-        val propsFile = File("/tmp/env.properties")
-        if (propsFile.exists()) {
-            try {
-                propsFile.inputStream().use { props.load(it) }
-                logger.info("Loaded custom settings from /tmp/env.properties")
-            } catch (e: Exception) {
-                logger.warn("Could not load /tmp/env.properties: ${e.message}", e)
-            }
+        val envOverrides = readEnvFile(File("/tmp/env.properties"))
+
+        fun resolveEnv(key: String): String? =
+            envOverrides[key]?.takeIf { it.isNotBlank() } ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+
+        // Promote runtime Cloud Run env vars into system properties so beans created before
+        // the checkpoint see the current revision's values (System.getenv() stays frozen at
+        // checkpoint time on CRaC restore).
+        RUNTIME_ENV_TO_PROP.forEach { (envKey, propKey) ->
+            envOverrides[envKey]?.takeIf { it.isNotBlank() }?.let { System.setProperty(propKey, it) }
         }
 
-        fun resolveEnv(key: String): String? {
-            return props.getProperty(key)?.takeIf { it.isNotBlank() } ?: System.getenv(key)?.takeIf { it.isNotBlank() }
-        }
-
-        // GEMINI_ENABLED rides along in the same /tmp/env.properties dump (see run-app.sh) so
-        // a fresh Cloud Run revision value reaches the restored JVM despite System.getenv()
-        // still reflecting the checkpoint's training-time environment. Unlike the DB_* vars
-        // above, nothing here consumes it directly - it's only read by GeminiService.isEnabled,
-        // which reads System.getProperty(...) at call time - so just promote it to a system
-        // property, once, if present in the dump.
-        props.getProperty("GEMINI_ENABLED")?.takeIf { it.isNotBlank() }?.let {
-            System.setProperty("gemini.enabled", it)
-        }
-
-        // Same dance for the Buy Me a Coffee webhook signing secret - BmcWebhookController
-        // resolves "bmc.webhook.secret" at call time (mirroring GeminiService.resolveApiKey),
-        // so promoting it here is enough for a fresh Cloud Run revision's BMC_WEBHOOK_SECRET
-        // to reach the restored JVM.
-        props.getProperty("BMC_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() }?.let {
-            System.setProperty("bmc.webhook.secret", it)
-        }
-
-        // And for the admin panel password - SpringSecurityConfig's UserDetailsService resolves
-        // "admin.password" per login attempt, so a value set on a fresh Cloud Run revision takes
-        // effect here despite the security beans having been built before the checkpoint.
-        props.getProperty("ADMIN_PASSWORD")?.takeIf { it.isNotBlank() }?.let {
-            System.setProperty("admin.password", it)
-        }
-
-        // NOTE: deliberately no catch-all here past this point. A failure while rebuilding
-        // the pool or migrating the schema must propagate and kill the instance rather than
-        // let it start serving traffic against an unmigrated/broken datasource.
         val dbProfile = resolveEnv("DB_PROFILE") ?: "postgres"
         val dbUrl = resolveEnv("DB_URL") ?: "localhost"
-        val dbPort = resolveEnv("DB_PORT") ?: (if (dbProfile == "mysql") "3306" else "5432")
+        val dbPort = resolveEnv("DB_PORT") ?: if (dbProfile == "mysql") "3306" else "5432"
         val dbName = resolveEnv("DB_NAME") ?: "ihne"
         val dbUser = resolveEnv("DB_USER") ?: "root"
         val dbPass = resolveEnv("DB_PASS") ?: "pw"
@@ -95,55 +61,27 @@ class HikariCracResource(private val dataSource: DataSource) : Resource {
         val dbInitSql = resolveEnv("DB_INIT_SQL") ?: ""
 
         val driverClassName = if (dbProfile == "mysql") "com.mysql.cj.jdbc.Driver" else "org.postgresql.Driver"
-
         val jdbcUrl = if (dbProfile == "mysql") {
             val q = if (dbParams.startsWith("?") || dbParams.isEmpty()) dbParams else "?$dbParams"
-            val paramsString = q.ifEmpty { "?useUnicode=yes&characterEncoding=UTF-8" }
-            "jdbc:mysql://$dbUrl:$dbPort/$dbName$paramsString"
+            "jdbc:mysql://$dbUrl:$dbPort/$dbName${q.ifEmpty { "?useUnicode=yes&characterEncoding=UTF-8" }}"
         } else {
             "jdbc:postgresql://$dbUrl:$dbPort/$dbName$dbParams"
         }
 
-        val springUrl = resolveEnv("SPRING_DATASOURCE_URL")
-        val springUser = resolveEnv("SPRING_DATASOURCE_USERNAME")
-        val springPass = resolveEnv("SPRING_DATASOURCE_PASSWORD")
-        val springDriver = resolveEnv("SPRING_DATASOURCE_DRIVER_CLASS_NAME")
-
-        val finalUrl = springUrl ?: jdbcUrl
-        val finalUser = springUser ?: dbUser
-        val finalPass = springPass ?: dbPass
-        val finalDriver = springDriver ?: driverClassName
+        val finalUrl = resolveEnv("SPRING_DATASOURCE_URL") ?: jdbcUrl
+        val finalUser = resolveEnv("SPRING_DATASOURCE_USERNAME") ?: dbUser
+        val finalPass = resolveEnv("SPRING_DATASOURCE_PASSWORD") ?: dbPass
+        val finalDriver = resolveEnv("SPRING_DATASOURCE_DRIVER_CLASS_NAME") ?: driverClassName
 
         logger.info("Recreating Hikari pool with URL: {}", finalUrl)
+        val newDs = createHikariDataSource(
+            jdbcUrl = finalUrl,
+            username = finalUser,
+            password = finalPass,
+            driverClassName = finalDriver,
+            connectionInitSql = dbInitSql,
+        )
 
-        val config = HikariConfig()
-        config.jdbcUrl = finalUrl
-        config.username = finalUser
-        config.password = finalPass
-        config.driverClassName = finalDriver
-
-        // Set standard configurations
-        config.isAllowPoolSuspension = true
-        config.connectionTestQuery = "SELECT 1"
-        config.connectionTimeout = 60000
-        config.validationTimeout = 1000
-        config.idleTimeout = 300000
-        config.minimumIdle = 2
-        config.maximumPoolSize = 5
-        config.maxLifetime = 600000
-
-        if (dbInitSql.isNotBlank()) {
-            config.connectionInitSql = dbInitSql
-        }
-
-        val newDs = HikariDataSource(config)
-
-        // Run Flyway against the freshly-restored datasource before it is swapped in. Any
-        // failure here throws and is intentionally left unhandled: it must abort the
-        // restore rather than let the instance serve traffic against a stale/unmigrated
-        // schema. baselineOnMigrate/baselineVersion("0") mirror the Spring-managed config
-        // used on normal boots (see application-postgres.yml) so this behaves identically
-        // whether Flyway first touches the DB via a normal boot or via a CRaC restore.
         if (dbProfile == "postgres") {
             logger.info("CRaC afterRestore: running Flyway migration against restored datasource")
             Flyway.configure()
@@ -163,5 +101,30 @@ class HikariCracResource(private val dataSource: DataSource) : Resource {
                 "Primary DataSource is not an instance of RoutingDataSource. Cannot update target!"
             )
         }
+    }
+
+    private fun readEnvFile(file: File): Map<String, String> {
+        if (!file.exists()) return emptyMap()
+        return try {
+            file.readLines().mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx > 0) line.substring(0, idx) to line.substring(idx + 1) else null
+            }.toMap().also {
+                logger.info("Loaded {} runtime env overrides from {}", it.size, file.path)
+            }
+        } catch (e: Exception) {
+            logger.warn("Could not load {}: {}", file.path, e.message, e)
+            emptyMap()
+        }
+    }
+
+    companion object {
+        private val RUNTIME_ENV_TO_PROP = mapOf(
+            "GEMINI_ENABLED" to "gemini.enabled",
+            "AI_FREE_MODE" to "ai.free-mode",
+            "AI_MAX_GENERATIONS_PER_ROOM" to "ai.max-generations-per-room",
+            "BMC_WEBHOOK_SECRET" to "bmc.webhook.secret",
+            "ADMIN_PASSWORD" to "admin.password",
+        )
     }
 }
