@@ -23,12 +23,12 @@ fi
 
 # 2. Drop PostgreSQL Schema in Supabase
 if [[ -z "${DB_PASS}" ]]; then
-  echo "Attempting to retrieve DB_PASS from existing 'ihavenever' Cloud Run service..."
-  DB_PASS=$(gcloud run services describe ihavenever --region="europe-west1" --format="value(spec.template.spec.containers[0].env)" 2>/dev/null | grep -oP "'DB_PASS', 'value': '\K[^']+" || true)
+  echo "Attempting to retrieve DB_PASS from GCP Secret Manager..."
+  DB_PASS=$(gcloud secrets versions access latest --secret="ihavenever-db-pass" --project="ihne-294517" 2>/dev/null || true)
   if [[ -n "${DB_PASS}" ]]; then
-    echo "Successfully retrieved DB_PASS from GCP."
+    echo "Successfully retrieved DB_PASS from GCP Secret Manager."
   else
-    echo "Unable to retrieve DB_PASS from GCP. Skipping DB schema deletion."
+    echo "Unable to retrieve DB_PASS from GCP Secret Manager. Skipping DB schema deletion."
   fi
 fi
 
