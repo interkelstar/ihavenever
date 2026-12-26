@@ -56,21 +56,18 @@ class GeminiService(
         }
     )
 
-    /**
-     * Single source of truth for whether Gemini-backed AI question generation is enabled.
-     *
-     * CRaC subtlety: on a Cloud Run restore, the JVM resumes from a checkpoint taken at
-     * training/build time, so `System.getenv()` still reflects the *training-time* process
-     * environment - it will NOT pick up a `GEMINI_ENABLED` value set on the fresh Cloud Run
-     * revision. run-app.sh re-dumps `GEMINI_*` vars (alongside `DB_`/`SPRING_DATASOURCE_`/
-     * `SPRING_PROFILES_ACTIVE`) into /tmp/env.properties before restore, and
-     * HikariCracResource.afterRestore promotes `GEMINI_ENABLED` into the `gemini.enabled`
-     * system property - which is what the fallback below picks up.
-     */
     val isEnabled: Boolean
-        get() = System.getenv("GEMINI_ENABLED")?.toBoolean()
-            ?: System.getProperty("gemini.enabled")?.toBoolean()
-            ?: false
+        get() = resolveProp("GEMINI_ENABLED", "gemini.enabled")?.toBoolean() ?: false
+
+    val isFreeMode: Boolean
+        get() = resolveProp("AI_FREE_MODE", "ai.free-mode")?.toBoolean() ?: false
+
+    val maxGenerationsPerRoom: Int
+        get() = resolveProp("AI_MAX_GENERATIONS_PER_ROOM", "ai.max-generations-per-room")?.toIntOrNull() ?: 3
+
+    private fun resolveProp(envKey: String, sysPropKey: String): String? =
+        System.getProperty(sysPropKey)?.takeIf { it.isNotBlank() }
+            ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
 
     /**
      * Composition used by [QuestionService]: build the default prompt from the room's own
@@ -80,37 +77,42 @@ class GeminiService(
         generate(buildPrompt(customQuestions, language))
 
     fun buildPrompt(seedQuestions: List<String>, language: String): String {
-        // A room can legitimately have zero custom statements (and the admin AI Lab previews
-        // with no seeds at all) - promising the model "here is a list" and giving it nothing
-        // makes it refuse instead of generate, so the seedless prompt drops the analysis part.
         val seedSection = if (seedQuestions.isEmpty()) {
-            "The players have not entered any custom statements, so aim for universally fun, party-friendly themes."
+            """
+            There are no custom player statements in this room yet, so write a sharp, funny, unfiltered mix (~60% bold/embarrassing real-life and dating confessions, mildly toxic or teasing; ~40% genuinely spicy/flirty 18+ experiences — hookups, exes, nudes, crushes on friends, awkward sex moments, wild drunk nights).
+            Match the direct, unapologetic register of real adult player cards like:
+            - wanted to hook up with someone in this room
+            - faked an orgasm
+            - snooped through a partner's phone
+            - ghosted someone right after sleeping together
+            - drunk-texted an ex and regretted it the next morning
+            """.trimIndent()
         } else {
             """
-            Here is a list of custom statements that players entered during this game session:
+            Here are custom statements the players already entered in this room:
             ${seedQuestions.joinToString("\n") { "- $it" }}
 
-            Analyze these statements to capture the company's vibe, inside jokes, mentioned names, professions, hobbies, locations, or topics.
-            These statements should inspire the themes; utilize mentioned names if appropriate, but everything you generate must be completely new.
+            Catch the group's exact vibe, inside jokes, mentioned names, jobs/hobbies, and spice level. Riff boldly on their themes and teasing dynamics, matching their 18+ energy. Every statement must be completely new — do not reword or repeat the examples above.
             """.trimIndent()
         }
         return """
-            You are a creative host of the "Never Have I Ever" party game.
+            You are writing cards for an adult (18+) "Never Have I Ever" drinking game played by close friends.
             $seedSection
-            Generate exactly 20 new original and engaging "Never Have I Ever" statements. ${languageInstruction(language)}
-            Return the output strictly as a plain list of statements, one statement per line, without any numbering, bullets, quotes, prefixes (like "Never have I ever" or "Я никогда не"), titles, or introductory/concluding text.
+
+            Style rules:
+            - ${languageInstruction(language)} Use natural, colloquial native phrasing — never translate English idioms literally.
+            - Keep every card short, concrete, and punchy (one line each, no markdown formatting).
+            - Zero wholesome, childish, or corporate icebreaker fluff (no "forgot someone's name", "stole office stationery", "wore mismatched socks", "reused a tea bag").
+            - Generate exactly 20 completely new statements. Output strictly 20 plain lines, one per line, starting directly with the action — NO prefix ("Never have I ever" / "Я никогда не" / "Я ніколи не" / "Nigdy nie"), no numbering, no bullets, no quotes, and no intro/outro text.
         """.trimIndent()
     }
 
-    private fun languageInstruction(language: String): String {
-        val code = language.lowercase()
-        return when (code) {
-            "ru" -> "Write the statements in Russian (ru)."
-            "en" -> "Write the statements in English (en)."
-            "uk" -> "Write the statements in Ukrainian (uk)."
-            "pl" -> "Write the statements in Polish (pl)."
-            else -> "Write the statements in the language of the room: $code."
-        }
+    private fun languageInstruction(language: String): String = when (language.lowercase()) {
+        "ru" -> "Write the statements in Russian (ru) as a direct grammatical continuation of the game header (lowercase, masculine past-tense verb first, e.g. \"целовался с кем-то из этой комнаты\", no trailing period)."
+        "en" -> "Write the statements in English (en) as a direct grammatical continuation of the game header (lowercase, past participle first, e.g. \"drunk-texted an ex\", no trailing period)."
+        "uk" -> "Write the statements in Ukrainian (uk) as a direct grammatical continuation of the game header (lowercase, masculine past-tense verb first, e.g. \"цілувався з кимось із цієї кімнати\", no trailing period)."
+        "pl" -> "Write the statements in Polish (pl) as a direct grammatical continuation of the game header (lowercase, 1st-person past-tense verb first, e.g. \"całowałem się z kimś z tego pokoju\", no trailing period)."
+        else -> "Write the statements in the language of the room: ${language.lowercase()}."
     }
 
     fun generate(prompt: String): List<String> {
@@ -178,9 +180,12 @@ class GeminiService(
     }
 
     private fun cleanQuestion(raw: String): String {
-        return raw.replace(Regex("^[-*•0-9.\\s]+"), "") // Remove bullets, numbers
-            .replace(Regex("^['\"«]+"), "") // Remove leading quotes
-            .replace(Regex("['\"»]+$"), "") // Remove trailing quotes
+        return raw.replace(Regex("^[-*•0-9.\\s]+"), "")
+            .replace(Regex("^['\"«]+"), "")
+            .replace(Regex("['\"»]+$"), "")
+            .replace(Regex("^(я никогда не|я ніколи не|never have i ever|nigdy nie)[\\s.…,:—-]+", RegexOption.IGNORE_CASE), "")
+            .replace("*", "")
+            .trimEnd('.')
             .trim()
     }
 }

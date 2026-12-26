@@ -1,5 +1,6 @@
 package com.kelstar.ihne.service
 
+import com.kelstar.ihne.model.AiGenerationResultDto
 import com.kelstar.ihne.model.ImportParametersDto
 import com.kelstar.ihne.model.Question
 import com.kelstar.ihne.model.QuestionDto
@@ -140,40 +141,37 @@ class QuestionService(
     }
 
     @Transactional
-    fun generateAiQuestions(roomCode: Int): Int {
+    fun generateAiQuestions(roomCode: Int): AiGenerationResultDto {
         if (!geminiService.isEnabled) {
             throw AiGenerationDisabledException()
         }
 
         val room = roomRepository.findByIdOrNull(roomCode)
-            ?: throw IllegalArgumentException("Room $roomCode not found")
+            ?: throw RoomNotFoundException(roomCode)
 
-        if (room.isPaid != true) {
+        if (!geminiService.isFreeMode && room.isPaid != true) {
             throw RoomNotPaidException()
         }
 
-        val roomQuestions = questionRepository.findAllByRoomCode(roomCode)
+        val limit = geminiService.maxGenerationsPerRoom
+        if (limit > 0 && room.aiGenerationsCount >= limit) {
+            throw AiGenerationLimitReachedException()
+        }
 
+        val roomQuestions = questionRepository.findAllByRoomCode(roomCode)
         val customQuestions = roomQuestions
             .filter { !it.isPredefined }
             .map { it.question }
 
-        if (customQuestions.size < 3) {
-            throw IllegalArgumentException("Need at least 3 custom questions to detect the vibe of the room")
-        }
-
         val aiQuestions = geminiService.generateQuestions(customQuestions, room.language)
         if (aiQuestions.isEmpty()) {
-            return 0
+            return AiGenerationResultDto(0, room.aiGenerationsCount, limit)
         }
 
         val existingQuestions = roomQuestions
             .map { it.question.lowercase() }
             .toSet()
 
-        // Gemini can echo near-duplicate lines within the same batch; without deduping here,
-        // saveAll would violate the (question, roomCode) unique constraint and roll back the
-        // whole transaction.
         val questionsToSave = aiQuestions
             .filter { it.lowercase() !in existingQuestions }
             .distinctBy { it.lowercase() }
@@ -181,9 +179,11 @@ class QuestionService(
 
         if (questionsToSave.isNotEmpty()) {
             questionRepository.saveAll(questionsToSave)
+            room.aiGenerationsCount += 1
+            roomRepository.save(room)
         }
 
-        return questionsToSave.size
+        return AiGenerationResultDto(questionsToSave.size, room.aiGenerationsCount, limit)
     }
 
     private fun sanitizeQuestion(rawQuestion: String): String {

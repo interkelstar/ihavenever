@@ -34,9 +34,11 @@ const Game: React.FC = () => {
     const [isPaid, setIsPaid] = useState(false);
     const [showAiPay, setShowAiPay] = useState(false);
     const [aiLoading, setAiLoading] = useState(false);
-    const [aiSuccessMessage, setAiSuccessMessage] = useState<string | null>(null);
     const [aiErrorMessage, setAiErrorMessage] = useState<string | null>(null);
     const [aiEnabled, setAiEnabled] = useState(false);
+    const [aiFreeMode, setAiFreeMode] = useState(false);
+    const [aiGenerationsUsed, setAiGenerationsUsed] = useState(0);
+    const [aiGenerationsLimit, setAiGenerationsLimit] = useState(0);
 
     // Валидация комнаты и определение языка при входе
     useEffect(() => {
@@ -48,6 +50,9 @@ const Game: React.FC = () => {
                     setLanguage(roomData.language);
                     setIsPaid(roomData.isPaid);
                     setAiEnabled(roomData.aiEnabled);
+                    setAiFreeMode(Boolean(roomData.aiFreeMode));
+                    setAiGenerationsUsed(roomData.aiGenerationsUsed ?? 0);
+                    setAiGenerationsLimit(roomData.aiGenerationsLimit ?? 0);
                 } else {
                     navigate('/404');
                 }
@@ -132,31 +137,47 @@ const Game: React.FC = () => {
         }
     };
 
+    const aiRemaining = Math.max(0, aiGenerationsLimit - aiGenerationsUsed);
+    const isAiLimitReached = aiGenerationsLimit > 0 && aiGenerationsUsed >= aiGenerationsLimit;
+
     const handleGenerateAiQuestions = async () => {
         if (!code) return;
-        if (!isPaid) {
+        if (!aiFreeMode && !isPaid) {
             setShowAiPay(true);
+            return;
+        }
+        if (isAiLimitReached) {
             return;
         }
 
         setAiLoading(true);
-        setAiSuccessMessage(null);
         setAiErrorMessage(null);
-        posthog.capture('ai_generation_requested', { roomCode: code });
+        posthog.capture('ai_generation_requested', { roomCode: code, aiFreeMode });
         try {
             const result = await generateAiQuestions(parseInt(code));
-            setAiSuccessMessage(t('finished_ai_success', { count: result.count }));
-            setWereQuestionsLoaded(true);
-            posthog.capture('ai_generation_success', { roomCode: code, count: result.count });
+            setAiGenerationsUsed(prev => typeof result.generationsUsed === 'number' ? result.generationsUsed : prev + 1);
+            if (typeof result.generationsLimit === 'number') {
+                setAiGenerationsLimit(result.generationsLimit);
+            }
+
+            if (result.count > 0) {
+                posthog.capture('ai_generation_success', { roomCode: code, count: result.count, aiFreeMode });
+                await loadNextQuestion();
+            } else {
+                setAiErrorMessage(t('finished_ai_error_generic'));
+            }
         } catch (error: any) {
             console.error(error);
-            if (error.response && error.response.status === 402) {
+            const status = error.response?.status;
+            if (status === 402) {
                 setIsPaid(false);
+                setAiFreeMode(false);
                 setShowAiPay(true);
-            } else if (error.response && error.response.status === 400) {
-                setAiErrorMessage(t('finished_ai_error_vibe'));
+            } else if (status === 429) {
+                setAiGenerationsUsed(aiGenerationsLimit);
+                setAiErrorMessage(t('finished_ai_limit_reached'));
             } else {
-                setAiErrorMessage(t('error_validation'));
+                setAiErrorMessage(t('finished_ai_error_generic'));
             }
         } finally {
             setAiLoading(false);
@@ -246,22 +267,28 @@ const Game: React.FC = () => {
                         {aiEnabled && (
                             <div className="mb-4 mt-6 pt-5 border-t border-white/10 flex flex-col items-center">
                                 <h2>{t('finished_ai_title')}</h2>
-                                <p className="text-secondary text-sm mb-4 max-w-sm">
+                                <p className="text-secondary text-sm mb-3 max-w-sm">
                                     {t('finished_ai_desc')}
                                 </p>
+                                {aiFreeMode && aiGenerationsLimit > 0 && (
+                                    <p className={`text-xs mb-4 px-3 py-1 rounded-full border ${
+                                        aiRemaining > 0
+                                            ? 'bg-white/5 border-white/15 text-blue-200'
+                                            : 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                                    }`}>
+                                        {aiRemaining > 0
+                                            ? t('finished_ai_free_remaining', { remaining: aiRemaining, limit: aiGenerationsLimit })
+                                            : t('finished_ai_limit_reached')}
+                                    </p>
+                                )}
                                 <button
                                     onClick={handleGenerateAiQuestions}
-                                    className="modern-btn btn-primary max-w-xs font-bold"
-                                    disabled={aiLoading}
+                                    className="modern-btn btn-primary max-w-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled={aiLoading || isAiLimitReached}
                                 >
                                     {aiLoading ? t('finished_ai_loading') : t('finished_ai_btn')}
                                 </button>
 
-                                {aiSuccessMessage && (
-                                    <div className="modern-alert alert-success text-xs mt-3 w-full max-w-xs">
-                                        {aiSuccessMessage}
-                                    </div>
-                                )}
                                 {aiErrorMessage && (
                                     <div className="modern-alert alert-error text-xs mt-3 w-full max-w-xs">
                                         {aiErrorMessage}
@@ -304,7 +331,7 @@ const Game: React.FC = () => {
             />
 
             {/* AI Generation hard gate */}
-            {aiEnabled && code && (
+            {aiEnabled && (!aiFreeMode || showAiPay) && code && (
                 <AiPaymentPopup
                     roomCode={parseInt(code)}
                     isOpen={showAiPay}

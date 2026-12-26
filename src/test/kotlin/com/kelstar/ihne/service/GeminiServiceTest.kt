@@ -12,7 +12,7 @@ class GeminiServiceTest {
         val prompt = geminiService.buildPrompt(listOf("Never have I ever gone skydiving"), "ru")
 
         assertThat(prompt).contains("- Never have I ever gone skydiving")
-        assertThat(prompt).contains("Write the statements in Russian (ru).")
+        assertThat(prompt).contains("Write the statements in Russian (ru)")
     }
 
     @Test
@@ -30,7 +30,7 @@ class GeminiServiceTest {
                 {
                   "content": {
                     "parts": [
-                      { "text": "1. First statement\n- Second statement\n\"Third statement\"\n" }
+                      { "text": "1. Я никогда не врал о возрасте.\n- Never have I ever *faked* sick\n\"Third statement\"\n" }
                     ]
                   }
                 }
@@ -41,8 +41,8 @@ class GeminiServiceTest {
         val questions = geminiService.parseGeneratedQuestions(responseJson)
 
         assertThat(questions).containsExactly(
-            "First statement",
-            "Second statement",
+            "врал о возрасте",
+            "faked sick",
             "Third statement"
         )
     }

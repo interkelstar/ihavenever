@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { Language } from '../i18n';
 
 // Create the axios instance
 export const api = axios.create({
@@ -8,19 +9,32 @@ export const api = axios.create({
     },
 });
 
-// Define types if needed, but for now we'll use 'any' or explicit types in components to save time unless strictness is required.
-// Actually, let's just make the functions wrapper to call the api.
+export interface RoomDto {
+    code: number;
+    language: Language;
+    isPaid: boolean;
+    aiEnabled: boolean;
+    aiFreeMode: boolean;
+    aiGenerationsUsed: number;
+    aiGenerationsLimit: number;
+}
+
+export interface GenerateAiResponse {
+    count: number;
+    generationsUsed: number;
+    generationsLimit: number;
+}
 
 // Home
-export const createRoom = async (lang: string = 'ru') => {
-    const response = await api.post(`/room?lang=${lang}`);
+export const createRoom = async (lang: string = 'ru'): Promise<RoomDto> => {
+    const response = await api.post<RoomDto>(`/room?lang=${lang}`);
     return response.data;
 };
 
-export const checkRoomExists = async (code: number) => {
+export const checkRoomExists = async (code: number): Promise<RoomDto | null> => {
     try {
-        const response = await api.get(`/room/${code}`);
-        return response.data; // Returns RoomDto { code: number, language: string }
+        const response = await api.get<RoomDto>(`/room/${code}`);
+        return response.data;
     } catch (error: any) {
         if (error.response && error.response.status === 404) {
             return null;
@@ -75,12 +89,12 @@ export const downloadQuestions = async (code: number) => {
     return response.data; // Blob or text
 };
 
-export const payForRoom = async (code: number) => {
-    const response = await api.post(`/room/${code}/pay`);
-    return response.data; // RoomDto { code: number, language: string, isPaid: boolean }
+export const payForRoom = async (code: number): Promise<RoomDto> => {
+    const response = await api.post<RoomDto>(`/room/${code}/pay`);
+    return response.data;
 };
 
-export const generateAiQuestions = async (code: number) => {
-    const response = await api.post(`/room/${code}/generate-ai`);
-    return response.data; // { count: number }
+export const generateAiQuestions = async (code: number): Promise<GenerateAiResponse> => {
+    const response = await api.post<GenerateAiResponse>(`/room/${code}/generate-ai`);
+    return response.data;
 };

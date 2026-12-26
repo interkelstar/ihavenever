@@ -15,6 +15,9 @@ class RoomNotPaidException :
 class AiGenerationDisabledException :
     ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI generation is disabled")
 
+class AiGenerationLimitReachedException :
+    ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI generation limit reached for this room")
+
 class RoomNotFoundException(code: Int) :
     ResponseStatusException(HttpStatus.NOT_FOUND, "Room $code not found")
 

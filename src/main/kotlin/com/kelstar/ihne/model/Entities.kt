@@ -37,6 +37,8 @@ data class Room(
 ) {
     val dateCreated: Instant = Instant.now()
     var isPaid: Boolean? = false
+    @Column(name = "ai_generations_count", nullable = false)
+    var aiGenerationsCount: Int = 0
     @OneToMany(mappedBy = "roomCode", cascade = [CascadeType.ALL], fetch = FetchType.LAZY)
     var questions: Set<Question> = emptySet()
 }

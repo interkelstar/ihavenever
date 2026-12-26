@@ -1,0 +1,8 @@
+ALTER TABLE room ADD COLUMN IF NOT EXISTS ai_generations_count INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS shedlock (
+    name       VARCHAR(64)  NOT NULL PRIMARY KEY,
+    lock_until TIMESTAMP    NOT NULL,
+    locked_at  TIMESTAMP    NOT NULL,
+    locked_by  VARCHAR(255) NOT NULL
+);

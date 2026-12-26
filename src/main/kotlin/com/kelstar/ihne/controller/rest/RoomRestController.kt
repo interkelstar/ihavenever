@@ -1,6 +1,7 @@
 package com.kelstar.ihne.controller.rest
 
 import com.kelstar.ihne.model.ImportParametersDto
+import com.kelstar.ihne.model.Room
 import com.kelstar.ihne.model.RoomDto
 import com.kelstar.ihne.service.GeminiService
 import com.kelstar.ihne.service.QuestionService
@@ -25,36 +26,38 @@ class RoomRestController(
         private val ALLOWED_LANGUAGES = setOf("ru", "en", "uk", "pl")
     }
 
+    private fun Room.toDto() = RoomDto(
+        code = code,
+        language = language,
+        isPaid = isPaid ?: false,
+        aiEnabled = geminiService.isEnabled,
+        aiFreeMode = geminiService.isFreeMode,
+        aiGenerationsUsed = aiGenerationsCount,
+        aiGenerationsLimit = geminiService.maxGenerationsPerRoom,
+    )
+
     @PostMapping
     fun createRoom(@RequestParam(required = false, defaultValue = "ru") lang: String): RoomDto {
         if (lang !in ALLOWED_LANGUAGES) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported language: $lang")
         }
-        val room = roomService.createNewRoom(lang)
-        return RoomDto(room.code, room.language, room.isPaid ?: false, geminiService.isEnabled)
+        return roomService.createNewRoom(lang).toDto()
     }
 
     @GetMapping("/{code}")
     fun getRoom(@PathVariable code: Int): ResponseEntity<RoomDto> {
         val room = roomService.getRoom(code)
         return if (room != null) {
-            ResponseEntity.ok(RoomDto(room.code, room.language, room.isPaid ?: false, geminiService.isEnabled))
+            ResponseEntity.ok(room.toDto())
         } else {
             ResponseEntity.notFound().build()
         }
     }
 
-    /**
-     * Payment status check, not a payment action. This used to unconditionally flip the room
-     * to paid (the honor system) - now that Buy Me a Coffee webhook verification
-     * (see BmcWebhookController) is the only thing that can mark a room paid, this endpoint just
-     * reports current state so the frontend's "I paid / Check access" button can poll it after
-     * sending a real donation. Keeps the same route/response shape the frontend already polls.
-     */
     @PostMapping("/{code}/pay")
     fun checkPaymentStatus(@PathVariable code: Int): RoomDto {
         val room = roomService.getRoom(code) ?: throw RoomNotFoundException(code)
-        return RoomDto(room.code, room.language, room.isPaid ?: false, geminiService.isEnabled)
+        return room.toDto()
     }
 
     @GetMapping("/{code}/notShownCount")
@@ -90,8 +93,7 @@ class RoomRestController(
     @PostMapping("/{code}/generate-ai")
     fun generateAiQuestions(@PathVariable code: Int): ResponseEntity<Any> {
         return try {
-            val count = questionService.generateAiQuestions(code)
-            ResponseEntity.ok(mapOf("count" to count))
+            ResponseEntity.ok(questionService.generateAiQuestions(code))
         } catch (e: ResponseStatusException) {
             ResponseEntity.status(e.statusCode).body(mapOf("error" to e.reason))
         } catch (e: IllegalArgumentException) {
