@@ -139,7 +139,9 @@ export const AiLabTab: React.FC<AiLabTabProps> = ({
     };
 
     const sortedActiveRooms = [...activeRooms].sort(
-        (a, b) => (b.questionsTotal - b.questionsPredefined) - (a.questionsTotal - a.questionsPredefined)
+        (a, b) =>
+            (b.questionsTotal - b.questionsPredefined - (b.questionsAi ?? 0)) -
+            (a.questionsTotal - a.questionsPredefined - (a.questionsAi ?? 0))
     );
 
     return (
@@ -208,7 +210,7 @@ export const AiLabTab: React.FC<AiLabTabProps> = ({
                                         </thead>
                                         <tbody>
                                             {sortedActiveRooms.map((room) => {
-                                                const customCount = room.questionsTotal - room.questionsPredefined;
+                                                const customCount = Math.max(0, room.questionsTotal - room.questionsPredefined - (room.questionsAi ?? 0));
                                                 const selected = selectedRoom === room.code;
                                                 return (
                                                     <tr

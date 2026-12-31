@@ -40,8 +40,8 @@ export const ActiveRoomsTab: React.FC<ActiveRoomsTabProps> = ({
                 if (q && !String(r.code).includes(q) && !(r.language || '').toLowerCase().includes(q.toLowerCase())) {
                     return false;
                 }
-                if (filter === 'with-custom' && r.questionsTotal - r.questionsPredefined <= 0) return false;
-                if (filter === 'with-ai' && (r.aiGenerationsCount ?? 0) <= 0) return false;
+                if (filter === 'with-custom' && r.questionsTotal - r.questionsPredefined - (r.questionsAi ?? 0) <= 0) return false;
+                if (filter === 'with-ai' && (r.aiGenerationsCount ?? 0) <= 0 && (r.questionsAi ?? 0) <= 0) return false;
                 return true;
             })
             .sort((a, b) => {
@@ -52,7 +52,10 @@ export const ActiveRoomsTab: React.FC<ActiveRoomsTabProps> = ({
                     case 'questionsTotal':
                         return factor * (a.questionsTotal - b.questionsTotal);
                     case 'customCount':
-                        return factor * ((a.questionsTotal - a.questionsPredefined) - (b.questionsTotal - b.questionsPredefined));
+                        return factor * (
+                            (a.questionsTotal - a.questionsPredefined - (a.questionsAi ?? 0)) -
+                            (b.questionsTotal - b.questionsPredefined - (b.questionsAi ?? 0))
+                        );
                     case 'aiGenerationsCount':
                         return factor * ((a.aiGenerationsCount ?? 0) - (b.aiGenerationsCount ?? 0));
                     case 'shownPct': {
@@ -109,7 +112,7 @@ export const ActiveRoomsTab: React.FC<ActiveRoomsTabProps> = ({
                                 <SortableTh column="dateCreated" activeColumn={sortCol} direction={sortDir} onSort={handleSort}>Создана</SortableTh>
                                 <SortableTh column="questionsTotal" activeColumn={sortCol} direction={sortDir} onSort={handleSort} align="center">Всего</SortableTh>
                                 <SortableTh column="customCount" activeColumn={sortCol} direction={sortDir} onSort={handleSort} align="center">Своих</SortableTh>
-                                <SortableTh column="aiGenerationsCount" activeColumn={sortCol} direction={sortDir} onSort={handleSort} align="center">AI ген.</SortableTh>
+                                <SortableTh column="aiGenerationsCount" activeColumn={sortCol} direction={sortDir} onSort={handleSort} align="center">AI (вопр / ген)</SortableTh>
                                 <th scope="col" className="py-2.5 px-3 text-xs font-bold uppercase tracking-wider text-gray-400 text-center">Оплата</th>
                                 <SortableTh column="shownPct" activeColumn={sortCol} direction={sortDir} onSort={handleSort}>Прогресс</SortableTh>
                                 <th scope="col" className="py-2.5 px-3 text-xs font-bold uppercase tracking-wider text-gray-400 text-right">Действия</th>
@@ -117,7 +120,8 @@ export const ActiveRoomsTab: React.FC<ActiveRoomsTabProps> = ({
                         </thead>
                         <tbody>
                             {visibleRooms.map((room) => {
-                                const customCount = room.questionsTotal - room.questionsPredefined;
+                                const aiQuestions = room.questionsAi ?? 0;
+                                const customCount = Math.max(0, room.questionsTotal - room.questionsPredefined - aiQuestions);
                                 const pctShown = room.questionsTotal > 0 ? (room.questionsShown / room.questionsTotal) * 100 : 0;
                                 const aiCount = room.aiGenerationsCount ?? 0;
                                 return (
@@ -153,13 +157,13 @@ export const ActiveRoomsTab: React.FC<ActiveRoomsTabProps> = ({
                                                 {customCount}
                                             </span>
                                         </td>
-                                        <td className="py-3 px-3 text-center">
+                                        <td className="py-3 px-3 text-center whitespace-nowrap">
                                             <span className={`font-mono text-xs px-2 py-0.5 rounded-full ${
-                                                aiCount > 0
+                                                aiCount > 0 || aiQuestions > 0
                                                     ? 'bg-amber-500/15 text-amber-300 font-bold'
                                                     : 'text-gray-500'
                                             }`}>
-                                                {aiCount}
+                                                {aiQuestions} / {aiCount}
                                             </span>
                                         </td>
                                         <td className="py-3 px-3 text-center">

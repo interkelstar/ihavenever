@@ -17,6 +17,9 @@ data class Question(
     val roomCode: Int,
     @get:JsonProperty("isPredefined")
     var isPredefined: Boolean = false,
+    @get:JsonProperty("isAi")
+    @Column(name = "is_ai", nullable = false)
+    var isAi: Boolean = false,
 ) {
     var wasShown = false
     var dateAdded: Instant = Instant.now()

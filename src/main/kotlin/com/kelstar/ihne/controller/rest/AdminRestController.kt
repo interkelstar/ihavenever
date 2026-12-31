@@ -39,7 +39,8 @@ class AdminRestController(
                 aiGenerationsCount = room.aiGenerationsCount,
                 questionsTotal = questions.size,
                 questionsShown = questions.count { it.wasShown },
-                questionsPredefined = questions.count { it.isPredefined }
+                questionsPredefined = questions.count { it.isPredefined },
+                questionsAi = questions.count { it.isAi }
             )
         }
 
@@ -143,7 +144,7 @@ class AdminRestController(
 
         val room = roomRepository.findByIdOrNull(roomCode) ?: throw RoomNotFoundException(roomCode)
         val liveCustomQuestions = questionRepository.findAllByRoomCode(roomCode)
-            .filter { !it.isPredefined }
+            .filter { !it.isPredefined && !it.isAi }
             .map { it.question }
         return liveCustomQuestions to (language ?: room.language)
     }
@@ -167,7 +168,8 @@ data class ActiveRoomStatsDto(
     val aiGenerationsCount: Int,
     val questionsTotal: Int,
     val questionsShown: Int,
-    val questionsPredefined: Int
+    val questionsPredefined: Int,
+    val questionsAi: Int
 )
 
 data class ArchivedRoomSummaryDto(

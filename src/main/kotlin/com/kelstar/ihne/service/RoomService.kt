@@ -65,7 +65,7 @@ class RoomService(
         // Archive custom user questions before deleting rooms
         val customQuestionsToArchive = roomsToDelete.flatMap { room ->
             room.questions
-                .filter { !it.isPredefined }
+                .filter { !it.isPredefined && !it.isAi }
                 .map { ArchivedQuestion(it.question, room.language, room.code) }
         }
         if (customQuestionsToArchive.isNotEmpty()) {

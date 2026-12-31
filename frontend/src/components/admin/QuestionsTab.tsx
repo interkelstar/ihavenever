@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AdminQuestion, SortDir, SortableTh, textCollator } from './types';
 
 type QSortCol = 'dateAdded' | 'roomCode' | 'question' | 'isPredefined' | 'wasShown';
-type TypeFilter = 'all' | 'custom' | 'predefined';
+type TypeFilter = 'all' | 'custom' | 'ai' | 'predefined';
 type StatusFilter = 'all' | 'waiting' | 'shown';
 
 const PAGE_SIZE = 50;
@@ -48,7 +48,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
         return questions
             .filter(item => {
                 if (roomCodeFilter != null && item.roomCode !== roomCodeFilter) return false;
-                if (typeFilter === 'custom' && item.isPredefined) return false;
+                if (typeFilter === 'custom' && (item.isPredefined || item.isAi)) return false;
+                if (typeFilter === 'ai' && !item.isAi) return false;
                 if (typeFilter === 'predefined' && !item.isPredefined) return false;
                 if (statusFilter === 'waiting' && item.wasShown) return false;
                 if (statusFilter === 'shown' && !item.wasShown) return false;
@@ -61,8 +62,10 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                         return factor * (a.roomCode - b.roomCode);
                     case 'question':
                         return factor * textCollator.compare(a.question, b.question);
-                    case 'isPredefined':
-                        return factor * (Number(a.isPredefined) - Number(b.isPredefined));
+                    case 'isPredefined': {
+                        const rank = (x: AdminQuestion) => (x.isPredefined ? 2 : x.isAi ? 1 : 0);
+                        return factor * (rank(a) - rank(b));
+                    }
                     case 'wasShown':
                         return factor * (Number(a.wasShown) - Number(b.wasShown));
                     case 'dateAdded':
@@ -104,6 +107,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                         {([
                             ['all', 'Все'],
                             ['custom', 'Свои'],
+                            ['ai', 'AI'],
                             ['predefined', 'Встроенные']
                         ] as [TypeFilter, string][]).map(([key, label]) => (
                             <button
@@ -189,6 +193,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                                     <td className="py-3 px-3 whitespace-nowrap">
                                         {q.isPredefined ? (
                                             <span className="text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-full font-semibold text-xs">Встроенный</span>
+                                        ) : q.isAi ? (
+                                            <span className="text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full font-semibold text-xs">AI ✨</span>
                                         ) : (
                                             <span className="text-purple-300 bg-purple-500/15 px-2 py-0.5 rounded-full font-semibold text-xs">Свой</span>
                                         )}

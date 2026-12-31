@@ -25,10 +25,10 @@ const generateDemoData = (): StatsData => {
     });
 
     const activeRooms: ActiveRoom[] = [
-        { code: 789456, dateCreated: new Date(now.getTime() - 1000 * 60 * 30).toISOString(), language: 'ru', isPaid: true, aiGenerationsCount: 2, questionsTotal: 25, questionsShown: 12, questionsPredefined: 18 },
-        { code: 456123, dateCreated: new Date(now.getTime() - 1000 * 60 * 120).toISOString(), language: 'en', isPaid: false, aiGenerationsCount: 1, questionsTotal: 40, questionsShown: 35, questionsPredefined: 20 },
-        { code: 112233, dateCreated: new Date(now.getTime() - 1000 * 60 * 360).toISOString(), language: 'uk', isPaid: false, aiGenerationsCount: 0, questionsTotal: 15, questionsShown: 0, questionsPredefined: 15 },
-        { code: 998877, dateCreated: new Date(now.getTime() - 1000 * 60 * 1440 * 2).toISOString(), language: 'pl', isPaid: true, aiGenerationsCount: 3, questionsTotal: 30, questionsShown: 10, questionsPredefined: 25 }
+        { code: 789456, dateCreated: new Date(now.getTime() - 1000 * 60 * 30).toISOString(), language: 'ru', isPaid: true, aiGenerationsCount: 1, questionsTotal: 25, questionsShown: 12, questionsPredefined: 10, questionsAi: 10 },
+        { code: 456123, dateCreated: new Date(now.getTime() - 1000 * 60 * 120).toISOString(), language: 'en', isPaid: false, aiGenerationsCount: 1, questionsTotal: 40, questionsShown: 35, questionsPredefined: 15, questionsAi: 20 },
+        { code: 112233, dateCreated: new Date(now.getTime() - 1000 * 60 * 360).toISOString(), language: 'uk', isPaid: false, aiGenerationsCount: 0, questionsTotal: 15, questionsShown: 0, questionsPredefined: 15, questionsAi: 0 },
+        { code: 998877, dateCreated: new Date(now.getTime() - 1000 * 60 * 1440 * 2).toISOString(), language: 'pl', isPaid: true, aiGenerationsCount: 2, questionsTotal: 50, questionsShown: 10, questionsPredefined: 5, questionsAi: 40 }
     ];
 
     return {
@@ -189,7 +189,8 @@ const AdminStats: React.FC = () => {
                             ...r,
                             questionsTotal: r.questionsTotal - 1,
                             questionsShown: deleted.wasShown ? r.questionsShown - 1 : r.questionsShown,
-                            questionsPredefined: deleted.isPredefined ? r.questionsPredefined - 1 : r.questionsPredefined
+                            questionsPredefined: deleted.isPredefined ? r.questionsPredefined - 1 : r.questionsPredefined,
+                            questionsAi: deleted.isAi ? Math.max(0, (r.questionsAi ?? 0) - 1) : r.questionsAi
                         };
                     });
                     return { ...prev, activeRooms, ...recomputeActiveAggregates(activeRooms) };
@@ -358,12 +359,14 @@ const AdminStats: React.FC = () => {
     const totalPredefined =
         filteredActive.reduce((sum, r) => sum + r.questionsPredefined, 0) +
         filteredHistorical.reduce((sum, h) => sum + h.questionsPredefined, 0);
-    const totalCustom = totalQuestions - totalPredefined;
+    const totalAiQuestions = filteredActive.reduce((sum, r) => sum + (r.questionsAi ?? 0), 0);
+    const totalCustom = Math.max(0, totalQuestions - totalPredefined - totalAiQuestions);
     const totalAiGenerations = filteredActive.reduce((sum, r) => sum + (r.aiGenerationsCount ?? 0), 0);
 
     const showRate = totalQuestions > 0 ? (totalShown / totalQuestions) * 100 : 0;
     const predefinedRate = totalQuestions > 0 ? (totalPredefined / totalQuestions) * 100 : 0;
-    const customRate = 100 - predefinedRate;
+    const aiRate = totalQuestions > 0 ? (totalAiQuestions / totalQuestions) * 100 : 0;
+    const customRate = totalQuestions > 0 ? (totalCustom / totalQuestions) * 100 : 0;
 
     // Timeline data
     let timelineData: { date: string; count: number }[] = [];
@@ -710,7 +713,7 @@ const AdminStats: React.FC = () => {
                 <div className="glass-card p-6 mb-0 flex flex-col justify-between">
                     <div>
                         <h3 className="text-lg font-bold text-white mb-1">Состав вопросов</h3>
-                        <p className="text-xs text-gray-400 mb-6">Встроенные против пользовательских</p>
+                        <p className="text-xs text-gray-400 mb-6">Встроенные, AI и пользовательские</p>
                     </div>
 
                     <div className="flex flex-col items-center justify-center gap-6">
@@ -723,11 +726,20 @@ const AdminStats: React.FC = () => {
                                     cy="50"
                                     r="40"
                                     fill="transparent"
+                                    stroke="#f59e0b"
+                                    strokeWidth="10"
+                                    strokeDasharray={`${2 * Math.PI * 40}`}
+                                    strokeDashoffset={`${2 * Math.PI * 40 * (1 - (predefinedRate + aiRate) / 100)}`}
+                                />
+                                <circle
+                                    cx="50"
+                                    cy="50"
+                                    r="40"
+                                    fill="transparent"
                                     stroke="#22d3ee"
                                     strokeWidth="10"
                                     strokeDasharray={`${2 * Math.PI * 40}`}
                                     strokeDashoffset={`${2 * Math.PI * 40 * (1 - predefinedRate / 100)}`}
-                                    strokeLinecap="round"
                                 />
                             </svg>
                             <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -736,13 +748,17 @@ const AdminStats: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="w-full grid grid-cols-2 gap-3 text-center mt-2">
+                        <div className="w-full grid grid-cols-3 gap-2 text-center mt-2">
                             <div className="bg-cyan-500/5 border border-cyan-500/20 rounded-xl p-2">
-                                <span className="text-xs font-bold text-cyan-400 block">Встроенные</span>
+                                <span className="text-[11px] font-bold text-cyan-400 block">Встроенные</span>
                                 <span className="text-base font-extrabold text-white">{totalPredefined}</span>
                             </div>
+                            <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-2">
+                                <span className="text-[11px] font-bold text-amber-300 block">AI ✨</span>
+                                <span className="text-base font-extrabold text-white">{totalAiQuestions}</span>
+                            </div>
                             <div className="bg-purple-500/5 border border-purple-500/20 rounded-xl p-2">
-                                <span className="text-xs font-bold text-purple-400 block">Свои</span>
+                                <span className="text-[11px] font-bold text-purple-400 block">Свои</span>
                                 <span className="text-base font-extrabold text-white">{totalCustom}</span>
                             </div>
                         </div>

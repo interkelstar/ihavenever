@@ -6,6 +6,7 @@ export interface HistoricalStat {
     questionsTotal: number;
     questionsShown: number;
     questionsPredefined: number;
+    questionsAi?: number;
 }
 
 export interface ActiveRoom {
@@ -17,6 +18,7 @@ export interface ActiveRoom {
     questionsTotal: number;
     questionsShown: number;
     questionsPredefined: number;
+    questionsAi?: number;
 }
 
 export interface StatsData {
@@ -33,6 +35,7 @@ export interface AdminQuestion {
     question: string;
     roomCode: number;
     isPredefined: boolean;
+    isAi?: boolean;
     wasShown: boolean;
     dateAdded: string;
 }

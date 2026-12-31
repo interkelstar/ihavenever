@@ -36,7 +36,9 @@ class QuestionServiceAiTest {
         `when`(geminiService.isFreeMode).thenReturn(true)
         `when`(geminiService.maxGenerationsPerRoom).thenReturn(3)
         `when`(roomRepository.findById(123456)).thenReturn(Optional.of(room))
-        `when`(questionRepository.findAllByRoomCode(123456)).thenReturn(emptyList())
+        `when`(questionRepository.findAllByRoomCode(123456)).thenReturn(
+            listOf(Question("старый ИИ вопрос", 123456, isPredefined = false, isAi = true))
+        )
         `when`(geminiService.generateQuestions(emptyList(), "ru")).thenReturn(listOf("врал о возрасте", "врал о возрасте", "целовался в баре"))
 
         val result = service.generateAiQuestions(123456)
@@ -45,6 +47,12 @@ class QuestionServiceAiTest {
         assertThat(result.generationsUsed).isEqualTo(1)
         assertThat(result.generationsLimit).isEqualTo(3)
         assertThat(room.aiGenerationsCount).isEqualTo(1)
+        verify(questionRepository).saveAll(
+            listOf(
+                Question("врал о возрасте", 123456, isPredefined = false, isAi = true),
+                Question("целовался в баре", 123456, isPredefined = false, isAi = true),
+            )
+        )
         verify(roomRepository).save(room)
     }
 

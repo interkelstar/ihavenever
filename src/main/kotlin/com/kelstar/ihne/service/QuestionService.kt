@@ -160,7 +160,7 @@ class QuestionService(
 
         val roomQuestions = questionRepository.findAllByRoomCode(roomCode)
         val customQuestions = roomQuestions
-            .filter { !it.isPredefined }
+            .filter { !it.isPredefined && !it.isAi }
             .map { it.question }
 
         val aiQuestions = geminiService.generateQuestions(customQuestions, room.language)
@@ -175,7 +175,7 @@ class QuestionService(
         val questionsToSave = aiQuestions
             .filter { it.lowercase() !in existingQuestions }
             .distinctBy { it.lowercase() }
-            .map { Question(it, roomCode, isPredefined = false) }
+            .map { Question(it, roomCode, isPredefined = false, isAi = true) }
 
         if (questionsToSave.isNotEmpty()) {
             questionRepository.saveAll(questionsToSave)
