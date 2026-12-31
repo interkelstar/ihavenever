@@ -73,7 +73,7 @@ steps:
           --timeout=300s \
           --service-account="64757629823-compute@developer.gserviceaccount.com" \
           --set-env-vars="SPRING_PROFILES_ACTIVE=prod,DB_PROFILE=postgres,DB_URL=aws-1-eu-central-1.pooler.supabase.com,DB_PORT=6543,DB_NAME=postgres,DB_USER=postgres.tgdpageqzutxrgupyawq,SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS=false,SPRING_JPA_PROPERTIES_HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION=true,SPRING_DATASOURCE_HIKARI_INITIALIZATION_FAIL_TIMEOUT=0,GEMINI_ENABLED=true,AI_FREE_MODE=true,AI_MAX_GENERATIONS_PER_ROOM=3,DB_PARAMS=`printenv DB_PARAMS`,DB_INIT_SQL=`printenv DB_INIT_SQL`" \
-          --set-secrets="DB_PASS=ihavenever-db-pass:latest" \
+          --set-secrets="DB_PASS=ihavenever-db-pass:latest,ADMIN_PASSWORD=admin-password:latest" \
           --quiet
 
 substitutions:

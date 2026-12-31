@@ -144,6 +144,9 @@ class GeminiService(
                         mapOf("text" to prompt)
                     )
                 )
+            ),
+            "generationConfig" to mapOf(
+                "thinkingConfig" to mapOf("thinkingBudget" to 512)
             )
         )
 
