@@ -479,10 +479,9 @@ const AdminStats: React.FC = () => {
         let end: Date | null = null;
 
         if (timeUnit === 'month') {
-            const targetDate = new Date();
-            targetDate.setMonth(targetDate.getMonth() + timeOffset);
-            start = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1, 0, 0, 0);
-            end = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59);
+            const now = new Date();
+            start = new Date(now.getFullYear(), now.getMonth() + timeOffset, 1, 0, 0, 0);
+            end = new Date(now.getFullYear(), now.getMonth() + timeOffset + 1, 0, 23, 59, 59);
         } else if (timeUnit === 'week') {
             const targetDate = new Date();
             const day = targetDate.getDay();
@@ -500,10 +499,8 @@ const AdminStats: React.FC = () => {
 
     const getPeriodLabel = () => {
         if (timeUnit === 'all') return 'Все время';
-        if (timeUnit === 'month') {
-            const targetDate = new Date();
-            targetDate.setMonth(targetDate.getMonth() + timeOffset);
-            return targetDate.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+        if (timeUnit === 'month' && start) {
+            return start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
         }
         if (timeUnit === 'week' && start && end) {
             return `${start.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} — ${end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}`;
