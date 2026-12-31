@@ -509,18 +509,22 @@ const AdminStats: React.FC = () => {
     };
     const periodLabel = getPeriodLabel();
 
-    // Filter data by selected date range
-    const filteredHistorical = rawStats.historical.filter(h => {
-        if (!start || !end) return true;
-        const d = new Date(h.creationDate);
-        return d >= start && d <= end;
-    });
+    // Filter and sort newest-first by selected date range
+    const filteredHistorical = rawStats.historical
+        .filter(h => {
+            if (!start || !end) return true;
+            const d = new Date(h.creationDate);
+            return d >= start && d <= end;
+        })
+        .sort((a, b) => new Date(b.creationDate).getTime() - new Date(a.creationDate).getTime());
 
-    const filteredActive = rawStats.activeRooms.filter(r => {
-        if (!start || !end) return true;
-        const d = new Date(r.dateCreated);
-        return d >= start && d <= end;
-    });
+    const filteredActive = rawStats.activeRooms
+        .filter(r => {
+            if (!start || !end) return true;
+            const d = new Date(r.dateCreated);
+            return d >= start && d <= end;
+        })
+        .sort((a, b) => new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime());
 
     // Calculations based on filtered data
     const totalHistoricalRooms = filteredHistorical.length;
@@ -563,14 +567,22 @@ const AdminStats: React.FC = () => {
         });
     }
 
+    const toDayKey = (date: Date) =>
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+    const allTimeCounts = new Map<string, number>();
+
     const fillTimeline = (dateStr: string) => {
         const d = new Date(dateStr);
+        if (timeUnit === 'all') {
+            const key = toDayKey(d);
+            allTimeCounts.set(key, (allTimeCounts.get(key) || 0) + 1);
+            return;
+        }
         const label = processDateLabel(d);
         const existing = timelineData.find(t => t.date === label);
         if (existing) {
             existing.count++;
-        } else if (timeUnit === 'all') {
-            timelineData.push({ date: label, count: 1 });
         }
     };
 
@@ -578,30 +590,21 @@ const AdminStats: React.FC = () => {
     filteredActive.forEach(r => fillTimeline(r.dateCreated));
 
     if (timeUnit === 'all') {
-        // Group & sort for all-time
-        const groupedMap: { [key: string]: number } = {};
-        timelineData.forEach(item => {
-            groupedMap[item.date] = (groupedMap[item.date] || 0) + item.count;
+        const sortedEntries = Array.from(allTimeCounts.entries())
+            .sort(([a], [b]) => a.localeCompare(b));
+
+        timelineData = sortedEntries.map(([key, count]) => {
+            const [y, m, d] = key.split('-').map(Number);
+            return { date: processDateLabel(new Date(y, m - 1, d)), count };
         });
 
-        timelineData = Object.entries(groupedMap)
-            .map(([date, count]) => ({ date, count }))
-            .sort((a, b) => {
-                const [dayA, monthA] = a.date.split('.').map(Number);
-                const [dayB, monthB] = b.date.split('.').map(Number);
-                return (monthA * 32 + dayA) - (monthB * 32 + dayB);
-            });
-
         // Pad to at least 5 points
-        if (timelineData.length < 5 && timelineData.length > 0) {
-            const firstDateStr = timelineData[0].date;
-            const [day, month] = firstDateStr.split('.').map(Number);
-            for (let i = 4; i > 0; i--) {
-                const prevDate = new Date(2026, month - 1, day - i);
-                const prevLabel = processDateLabel(prevDate);
-                if (!groupedMap[prevLabel]) {
-                    timelineData.unshift({ date: prevLabel, count: 0 });
-                }
+        if (sortedEntries.length > 0 && timelineData.length < 5) {
+            const [y, m, d] = sortedEntries[0][0].split('-').map(Number);
+            const firstDate = new Date(y, m - 1, d);
+            for (let i = 1; timelineData.length < 5; i++) {
+                const prevDate = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate() - i);
+                timelineData.unshift({ date: processDateLabel(prevDate), count: 0 });
             }
         }
     }
