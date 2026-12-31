@@ -92,7 +92,7 @@ class GeminiService(
             Here are custom statements the players already entered in this room:
             ${seedQuestions.joinToString("\n") { "- $it" }}
 
-            Catch the group's exact vibe, inside jokes, mentioned names, jobs/hobbies, and spice level. Riff boldly on their themes and teasing dynamics, matching their 18+ energy. Every statement must be completely new — do not reword or repeat the examples above.
+            Catch the group's exact vibe, inside jokes, mentioned names, jobs/hobbies, and spice level. If the statements mention specific people's names, places, jobs, or inside jokes, you MUST explicitly weave them into 4-6 of the 20 new cards in playful, teasing, completely new scenarios (don't skip mentioned names!), while keeping the remaining cards varied and matching their 18+ energy. Every statement must be completely new — do not reword or repeat the examples above.
             """.trimIndent()
         }
         return """
