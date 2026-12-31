@@ -20,7 +20,7 @@ class SpringSecurityConfig {
     fun configure(http: HttpSecurity): SecurityFilterChain {
         http
             .authorizeHttpRequests { auth ->
-                 auth.requestMatchers("/admin/**").hasRole("ADMIN")
+                 auth.requestMatchers("/admin/api/**").hasRole("ADMIN")
                  auth.requestMatchers("/**").permitAll()
             }
             .httpBasic(withDefaults())

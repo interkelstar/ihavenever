@@ -34,7 +34,9 @@ class AdminRestController(
             ActiveRoomStatsDto(
                 code = room.code,
                 dateCreated = room.dateCreated,
+                language = room.language,
                 isPaid = room.isPaid ?: false,
+                aiGenerationsCount = room.aiGenerationsCount,
                 questionsTotal = questions.size,
                 questionsShown = questions.count { it.wasShown },
                 questionsPredefined = questions.count { it.isPredefined }
@@ -159,8 +161,10 @@ data class AdminStatsDto(
 data class ActiveRoomStatsDto(
     val code: Int,
     val dateCreated: Instant,
+    val language: String,
     @get:JsonProperty("isPaid")
     val isPaid: Boolean,
+    val aiGenerationsCount: Int,
     val questionsTotal: Int,
     val questionsShown: Int,
     val questionsPredefined: Int
